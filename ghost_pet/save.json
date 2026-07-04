@@ -1,0 +1,13 @@
+{
+    "form": "gastly",
+    "behavior_mode": "normal",
+    "sounds_enabled": true,
+    "follow_mouse": false,
+    "stay_in_place": false,
+    "click_through": true,
+    "scale_factor": 0.12,
+    "always_on_top": true,
+    "pos_x": 1263,
+    "pos_y": 784,
+    "sleep_mode": false
+}
