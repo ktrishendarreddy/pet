@@ -21,6 +21,8 @@ from settings import (
     MOVE_SMOOTHING, FORM_SIZES,
 )
 
+PET_SCALE_FACTOR = 0.13
+
 # Windows native Win32 APIs for active window coordinates (via ctypes)
 IS_WINDOWS = sys.platform == "win32"
 if IS_WINDOWS:
@@ -67,9 +69,12 @@ class GhostPet(QWidget):
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint | 
             Qt.WindowType.WindowStaysOnTopHint | 
-            Qt.WindowType.Tool
+            Qt.WindowType.Tool |
+            Qt.WindowType.NoDropShadowWindowHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setStyleSheet("background: transparent;")
         self.setMouseTracking(True)
         
         # 2. Controllers
@@ -84,6 +89,22 @@ class GhostPet(QWidget):
         self.current_emotion_state = self.behavior.current_emotion
         self.move_velocity = QPointF(0.0, 0.0)
         self.hover_smile = 0.0
+        self.chat_dialog = None
+        
+        # Physics squash/stretch scaling factors
+        self.squash_stretch_x = 1.0
+        self.squash_stretch_y = 1.0
+        
+        # Movement physics state machine variables
+        self.move_state = "idle"
+        self.move_start_pos = QPoint()
+        self.move_target_pos = QPoint()
+        self.move_time = 0.0
+        self.move_duration = 0.0
+        self.move_total_dist = 0.0
+        self.move_timer = 0.0
+        self.move_dir = QPointF(0.0, 0.0)
+        self.overshoot_displacement = 0.0
         
         # 3. Behavior States
         self.state = "floating"  # "floating", "wandering", "teleporting", "peeking", "hiding", "laughing", "spinning", "chase"
@@ -96,7 +117,8 @@ class GhostPet(QWidget):
         
         # Teleport physics variables
         self.teleport_target = QPoint()
-        self.teleport_phase = "fade_out"  # "fade_out", "fade_in"
+        self.teleport_phase = "grin"  # "grin", "fade_out", "invisible", "fade_in", "bounce"
+        self.teleport_timer = 0.0
         self.current_opacity = 1.0
         self.teleport_scale = 1.0
         
@@ -111,6 +133,7 @@ class GhostPet(QWidget):
         
         # Mouse curiosity variables
         self.curiosity_angle = 0.0
+        self.drift_accumulator = 0.0
         
         # Blink variables
         self.blink_timer = random.uniform(5.0, 12.0)  # First blink after 5-12 seconds
@@ -214,16 +237,18 @@ class GhostPet(QWidget):
             
     def get_base_render_scale(self):
         """Returns the base render scale for the active sprite frame, excluding teleport scaling."""
-        screen_rect = self.screen().availableGeometry()
-        screen_height = screen_rect.height()
-        target_height = screen_height * self.data["scale_factor"]
+        form = self.data["form"]
+        multiplier = self.data.get("scale_factor", 0.15) / 0.15
         
-        # Use actual frame size if loaded, otherwise fallback to form sizes
-        base_size = self.anim_manager.get_sprite_size(1.0)
-        if base_size <= 0:
-            base_size = FORM_SIZES.get(self.data["form"], 128)
+        # Use tight canvas source sizes: Gastly is 512, Gigantamax is 72, others are 48
+        if form == "gastly":
+            base_size = 512.0
+        elif form == "gigantamax_gengar":
+            base_size = 72.0
+        else:
+            base_size = 48.0
             
-        scale = (target_height / base_size) if base_size > 0 else 1.0
+        scale = PET_SCALE_FACTOR * (512.0 / base_size) * multiplier
         return scale
 
     def get_render_scale(self):
@@ -231,18 +256,26 @@ class GhostPet(QWidget):
         return self.get_base_render_scale() * self.teleport_scale
 
     def resize_window(self):
-        """Sizes QWidget bounds dynamically based on sprite scale factor (15% of screen height)."""
-        base_size = self.anim_manager.get_sprite_size(1.0)
-        if base_size == 0:
-            base_size = FORM_SIZES.get(self.data["form"], 128)
+        """Sizes QWidget bounds dynamically based on sprite display size plus fixed 10px margins (20px total) on each side."""
+        canvas_size = self.anim_manager.form_canvas_sizes.get(self.data["form"])
+        if canvas_size:
+            canvas_w, canvas_h = canvas_size
+        else:
+            form = self.data["form"]
+            if form == "gastly":
+                canvas_w, canvas_h = 512, 1024
+            elif form == "gigantamax_gengar":
+                canvas_w, canvas_h = 72, 72
+            else:
+                canvas_w, canvas_h = 48, 48
         
         scale = self.get_base_render_scale()
-        sprite_w = int(base_size * scale)
-        sprite_h = int(base_size * scale)
         
-        # Keep a small buffer for smoke trails around the sprite
-        width = max(80, sprite_w + 30)
-        height = max(80, sprite_h + 30)
+        # Add 10px padding on each side (20px total) for particles
+        padding = 20
+        width = int(canvas_w * scale) + padding
+        height = int(canvas_h * scale) + padding
+        
         self.resize(width, height)
 
     def tick(self):
@@ -276,6 +309,8 @@ class GhostPet(QWidget):
         emotion = self.behavior.get_display_emotion()
         action = self.behavior.current_action
 
+        in_active_state = self.state in ["teleporting", "peeking", "hiding", "laughing", "spinning", "wandering"]
+
         if self.drag_held:
             emotion = "curious"
             action = "watch"
@@ -289,6 +324,9 @@ class GhostPet(QWidget):
         elif self.data["stay_in_place"]:
             emotion = "relaxed"
             action = "blank"
+        elif in_active_state:
+            emotion = self.current_emotion_state
+            action = self.behavior.current_action
         elif self.sleep_state == "awake":
             emotion, action = self.behavior.update(dt, screen_rect, cursor_pos)
             if not self.data["stay_in_place"]:
@@ -511,14 +549,17 @@ class GhostPet(QWidget):
                 self.spawn_shadow_trail()
 
     def apply_autonomous_behavior(self, emotion, action, screen_rect, cursor_pos, sprite_w, dt):
+        # If we are in an active action state, update it and return!
+        if self.state in ["teleporting", "peeking", "hiding", "laughing", "spinning", "wandering"]:
+            self.update_behavior_states(screen_rect, cursor_pos, sprite_w, dt)
+            return
+
         self.state = emotion
         
         if emotion == "sad":
             self.anim_manager.set_animation("sad")
             self.apply_bobbing(amp=self.bob_amplitude * 0.3, speed=self.bob_speed * 0.4, dt=dt)
-            target_x = screen_rect.left() + 40
-            target_y = screen_rect.bottom() - self.height() - 20
-            self.move_towards_global_pos(QPoint(target_x, target_y), speed=30.0, dt=dt)
+            self.move_towards_global_pos(QPoint(screen_rect.left() + 40, screen_rect.bottom() - self.height() - 20), speed=30.0, dt=dt)
             # Occasionally sigh (gentle smoke puff particle)
             if random.random() < 0.01:
                 cx = self.width() / 2.0
@@ -556,8 +597,14 @@ class GhostPet(QWidget):
                 self.particles.add_teleport_burst(self.width() / 2.0, self.height() / 2.0, radius=sprite_w * 0.35)
             if random.random() < 0.004:
                 self.state = "teleporting"
-                self.teleport_phase = "fade_out"
-                self.teleport_target = QPoint(random.randint(screen_rect.left() + 20, screen_rect.right() - self.width() - 20), random.randint(screen_rect.top() + 20, screen_rect.bottom() - self.height() - 20))
+                self.teleport_phase = "out_squash"
+                self.teleport_timer = 0.15
+                self.squash_stretch_x = 1.15
+                self.squash_stretch_y = 0.85
+                self.teleport_target = QPoint(
+                    random.randint(screen_rect.left() + 15, screen_rect.right() - self.width() - 15),
+                    random.randint(screen_rect.top() + 15, screen_rect.bottom() - self.height() - 15)
+                )
             return
 
         if emotion == "playful":
@@ -597,14 +644,16 @@ class GhostPet(QWidget):
         self.apply_bobbing(amp=self.bob_amplitude, speed=self.bob_speed, dt=dt)
 
     def apply_bobbing(self, amp=None, speed=None, dt=1.0 / 60.0):
-        """Applies vertical sine wave bobbing to the drawing offset."""
+        """Applies vertical sine wave bobbing. Capped at 4px amplitude."""
         if amp is None:
-            amp = self.bob_amplitude
+            amp = 4.0  # Force 4px maximum vertical displacement
         if speed is None:
             speed = self.bob_speed
+            
         self.bob_index += speed * dt
         self.sprite_offset_y = math.sin(self.bob_index) * amp
-        
+        self.sprite_offset_x = 0.0
+
     def spawn_shadow_trail(self):
         """Caches current frame as a trailing transparent silhouette."""
         # Only spawn trails on movement
@@ -619,7 +668,7 @@ class GhostPet(QWidget):
             
             self.particles.add_trail(frame_pixmap.copy(), lx, ly)
 
-    def update_behavior_states(self, screen_rect, cursor_pos, sprite_w):
+    def update_behavior_states(self, screen_rect, cursor_pos, sprite_w, dt):
         # Retrieve frequency ticks based on behavior profile
         mode = self.data["behavior_mode"]
         mischief_trigger = BEHAVIOR_TRIGGERS.get(mode, BEHAVIOR_TRIGGERS["normal"])
@@ -628,9 +677,9 @@ class GhostPet(QWidget):
         if self.data["follow_mouse"]:
             self.state = "chase"
             self.anim_manager.set_animation("move")
-            self.move_towards_global_pos(cursor_pos, speed=CHASE_SPEED)
+            self.move_towards_global_pos(cursor_pos, speed=CHASE_SPEED, dt=dt)
             self.spawn_shadow_trail()
-            self.curiosity_angle += (0.0 - self.curiosity_angle) * 0.1
+            self.curiosity_angle = 0.0
             if random.random() < 0.15:
                 self.anim_manager.set_animation("mischief")
             return
@@ -644,42 +693,34 @@ class GhostPet(QWidget):
         if mode in ["normal", "chaotic"] and distance < CURIOSITY_RADIUS and self.state in ["floating", "wandering", "chase"]:
             self.state = "chase"
             self.anim_manager.facing_right = (dx >= 0)
-            
-            # Smoothly tilt towards mouse position
-            target_angle = (dx / CURIOSITY_RADIUS) * MAX_TILT_ANGLE
-            target_angle = max(-MAX_TILT_ANGLE, min(MAX_TILT_ANGLE, target_angle))
-            self.curiosity_angle += (target_angle - self.curiosity_angle) * 0.1
+            self.curiosity_angle = 0.0
             
             # Maintain CURIOSITY_KEEP_AWAY (100px) distance from mouse
             if distance > CURIOSITY_KEEP_AWAY + 15:
-                # Slowly drift towards mouse
                 self.anim_manager.set_animation("move")
                 tx = cursor_pos.x() - (dx / distance) * CURIOSITY_KEEP_AWAY - self.width() // 2
                 ty = cursor_pos.y() - (dy / distance) * CURIOSITY_KEEP_AWAY - self.height() // 2
-                self.move_towards_global_pos(QPoint(int(tx), int(ty)), speed=CURIOSITY_SPEED)
+                self.move_towards_global_pos(QPoint(int(tx), int(ty)), speed=CURIOSITY_SPEED, dt=dt)
                 self.spawn_shadow_trail()
             elif distance < CURIOSITY_KEEP_AWAY - 15:
-                # Shy/back away slightly
                 self.anim_manager.set_animation("mouse")
                 tx = cursor_pos.x() - (dx / distance) * CURIOSITY_KEEP_AWAY - self.width() // 2
                 ty = cursor_pos.y() - (dy / distance) * CURIOSITY_KEEP_AWAY - self.height() // 2
-                self.move_towards_global_pos(QPoint(int(tx), int(ty)), speed=CURIOSITY_SPEED)
+                self.move_towards_global_pos(QPoint(int(tx), int(ty)), speed=CURIOSITY_SPEED, dt=dt)
             else:
-                # Floating inside the cursor's sweet spot
                 self.anim_manager.set_animation("mischief")
-                self.apply_bobbing()
+                self.apply_bobbing(dt=dt)
             return
         else:
-            # Decay curiosity tilt angle back to zero
-            self.curiosity_angle += (0.0 - self.curiosity_angle) * 0.1
+            self.curiosity_angle = 0.0
 
         # A. FLOATING STATE
         if self.state == "floating":
             self.anim_manager.set_animation("idle")
-            self.apply_bobbing()
+            self.apply_bobbing(dt=dt)
             
             # Gently drift around original drift anchor
-            self.drift_timer -= 1
+            self.drift_timer -= dt * 60
             if self.drift_timer <= 0:
                 phases = ["drift_left", "pause_1", "drift_right", "rise", "return"]
                 curr_idx = phases.index(self.drift_phase)
@@ -689,12 +730,21 @@ class GhostPet(QWidget):
                 if self.drift_phase == "drift_left":
                     self.drift_anchor = self.pos()
                     
+            # Horizontal drift: 1-2 pixels per second (using drift_accumulator for sub-pixel precision)
             if self.drift_phase == "drift_left":
-                self.move(int(self.x() - DRIFT_SPEED), self.y())
+                self.drift_accumulator -= 1.5 * dt
+                if self.drift_accumulator <= -1.0:
+                    steps = int(abs(self.drift_accumulator))
+                    self.move(self.x() - steps, self.y())
+                    self.drift_accumulator += steps
                 self.anim_manager.facing_right = False
                 self.anim_manager.set_animation("move")
             elif self.drift_phase == "drift_right":
-                self.move(int(self.x() + DRIFT_SPEED), self.y())
+                self.drift_accumulator += 1.5 * dt
+                if self.drift_accumulator >= 1.0:
+                    steps = int(self.drift_accumulator)
+                    self.move(self.x() + steps, self.y())
+                    self.drift_accumulator -= steps
                 self.anim_manager.facing_right = True
                 self.anim_manager.set_animation("move")
             elif self.drift_phase == "rise":
@@ -713,14 +763,13 @@ class GhostPet(QWidget):
                     self.move(self.drift_anchor)
                 self.anim_manager.set_animation("move")
             else: # pause_1
-                pass  # Just bob in place (already called self.apply_bobbing)
+                pass
 
             # Random action trigger check
-            self.state_timer -= 1
+            self.state_timer -= dt * 60
             if self.state_timer <= 0:
                 self.state_timer = random.randint(90, 180)
                 
-                # Preset behavior profiles constraints
                 if mode == "calm":
                     self.state = "floating"
                     return
@@ -730,16 +779,18 @@ class GhostPet(QWidget):
                     self.state = "wandering"
                     self.anim_manager.set_animation("move")
                     self.target_pos = QPoint(
-                        random.randint(screen_rect.left() + 50, screen_rect.right() - self.width() - 50),
-                        random.randint(screen_rect.top() + 50, screen_rect.bottom() - self.height() - 50)
+                        random.randint(screen_rect.left() + 15, screen_rect.right() - self.width() - 15),
+                        random.randint(screen_rect.top() + 15, screen_rect.bottom() - self.height() - 15)
                     )
                 elif rand < mischief_trigger * 18: # Teleport
                     self.state = "teleporting"
-                    self.anim_manager.set_animation("teleport")
-                    self.teleport_phase = "fade_out"
+                    self.teleport_phase = "out_squash"
+                    self.teleport_timer = 0.15
+                    self.squash_stretch_x = 1.15
+                    self.squash_stretch_y = 0.85
                     self.teleport_target = QPoint(
-                        random.randint(screen_rect.left() + 50, screen_rect.right() - self.width() - 50),
-                        random.randint(screen_rect.top() + 50, screen_rect.bottom() - self.height() - 50)
+                        random.randint(screen_rect.left() + 15, screen_rect.right() - self.width() - 15),
+                        random.randint(screen_rect.top() + 15, screen_rect.bottom() - self.height() - 15)
                     )
                 elif rand < mischief_trigger * 28: # Edge Peeking
                     self.state = "peeking"
@@ -763,7 +814,7 @@ class GhostPet(QWidget):
                 elif rand < mischief_trigger * 58: # Mischievous Laughter
                     self.state = "laughing"
                     self.anim_manager.set_animation("mischief")
-                    self.state_timer = 50 # length of laughter
+                    self.state_timer = 50
                     if self.data["sounds_enabled"]:
                         threading.Thread(target=play_retro_chuckle, daemon=True).start()
                 else:
@@ -772,80 +823,157 @@ class GhostPet(QWidget):
         # B. WANDERING STATE
         elif self.state == "wandering":
             self.anim_manager.set_animation("move")
-            self.apply_bobbing()
+            self.apply_bobbing(dt=dt)
             self.spawn_shadow_trail()
             if random.random() < 0.2:
                 self.anim_manager.set_animation("mischief")
             
             # Move towards target
-            arrived = self.move_towards_global_pos(self.target_pos, speed=FLOAT_SPEED)
+            arrived = self.move_towards_global_pos(self.target_pos, speed=FLOAT_SPEED, dt=dt)
             if arrived:
                 self.state = "floating"
                 self.state_timer = random.randint(150, 350)
                 self.drift_anchor = self.pos()
                 
-        # C. TELEPORTING STATE
+        # C. TELEPORTING STATE (Eased Out-In Timeline)
         elif self.state == "teleporting":
-            self.anim_manager.set_animation("teleport")
-            center_x = self.width() / 2.0
-            center_y = self.height() / 2.0
+            self.teleport_timer -= dt
             
-            if self.teleport_phase == "fade_out":
-                # Add puff of smoke
-                if random.random() < 0.35:
-                    self.particles.add_smoke(center_x, center_y, count=2)
-                # Lower opacity and scale down (shrink to 80%)
-                self.current_opacity = max(0.0, self.current_opacity - 0.08)
-                self.teleport_scale = max(0.8, self.teleport_scale - 0.02)
+            # PHASE DURATION
+            PHASE_DURATION = 0.07
+            progress = min(1.0, max(0.0, 1.0 - self.teleport_timer / PHASE_DURATION))
+            eased = self.ease_in_out_quad(progress)
+            
+            # TELEPORT OUT
+            if self.teleport_phase == "out_squash":
+                # Squash Y from 1.0 to 0.85, Stretch X from 1.0 to 1.15
+                self.squash_stretch_y = 1.0 + eased * (0.85 - 1.0)
+                self.squash_stretch_x = 1.0 + eased * (1.15 - 1.0)
+                self.current_opacity = 1.0
                 
-                if self.current_opacity <= 0.0:
-                    # Move to target position instantly
+                if self.teleport_timer <= 0.0:
+                    self.teleport_phase = "out_shadow"
+                    self.teleport_timer = PHASE_DURATION
+                    # Overlap smoke burst starts at the beginning of out_shadow!
+                    cx = self.width() / 2.0
+                    cy = self.height() / 2.0
+                    self.particles.add_teleport_burst(cx, cy, radius=sprite_w * 0.5)
+                    
+            elif self.teleport_phase == "out_shadow":
+                # Squash Y from 0.85 to 0.75, Stretch X from 1.15 to 1.25, Opacity from 1.0 to 0.7
+                self.squash_stretch_y = 0.85 + eased * (0.75 - 0.85)
+                self.squash_stretch_x = 1.15 + eased * (1.25 - 1.15)
+                self.current_opacity = 1.0 + eased * (0.7 - 1.0)
+                
+                # Add slight random screen shake offset to make it look energetic
+                self.sprite_offset_x = random.randint(-4, 4)
+                self.sprite_offset_y = random.randint(-4, 4)
+                
+                if self.teleport_timer <= 0.0:
+                    self.teleport_phase = "out_fade"
+                    self.teleport_timer = PHASE_DURATION
+                    
+            elif self.teleport_phase == "out_fade":
+                # Squash Y from 0.75 to 0.8, Stretch X from 1.25 to 1.2, Opacity from 0.7 to 0.0
+                self.squash_stretch_y = 0.75 + eased * (0.8 - 0.75)
+                self.squash_stretch_x = 1.25 + eased * (1.2 - 1.25)
+                self.current_opacity = 0.7 + eased * (0.0 - 0.7)
+                
+                if self.teleport_timer <= 0.0:
+                    self.teleport_phase = "out_invisible"
+                    self.teleport_timer = 0.20  # 200ms invisible pause
+                    
+            elif self.teleport_phase == "out_invisible":
+                self.current_opacity = 0.0
+                self.squash_stretch_x = 1.0
+                self.squash_stretch_y = 1.0
+                if self.teleport_timer <= 0.0:
+                    # Move to target instantly
                     self.move(self.teleport_target)
-                    self.teleport_phase = "fade_in"
-                    # Spawn ring explosion at new spot
-                    self.particles.add_teleport_burst(center_x, center_y, radius=sprite_w*0.5)
-            else: # fade_in
-                self.current_opacity = min(1.0, self.current_opacity + 0.08)
-                self.teleport_scale = min(1.0, self.teleport_scale + 0.02)
+                    self.teleport_phase = "in_smoke"
+                    self.teleport_timer = PHASE_DURATION
+                    
+            # TELEPORT IN
+            elif self.teleport_phase == "in_smoke":
+                # Eases opacity from 0.0 to 0.3
+                self.current_opacity = eased * 0.3
+                self.squash_stretch_y = 1.0
+                self.squash_stretch_x = 1.0
                 
-                if self.current_opacity >= 1.0:
-                    self.current_opacity = 1.0
-                    self.teleport_scale = 1.0
+                # Trigger destination smoke burst at the start of in_smoke
+                if self.teleport_timer >= PHASE_DURATION - 0.01:
+                    cx = self.width() / 2.0
+                    cy = self.height() / 2.0
+                    self.particles.add_teleport_burst(cx, cy, radius=sprite_w * 0.5)
+                
+                # Add slight random screen shake offset at destination smoke puff
+                self.sprite_offset_x = random.randint(-4, 4)
+                self.sprite_offset_y = random.randint(-4, 4)
+                
+                if self.teleport_timer <= 0.0:
+                    self.teleport_phase = "in_emerge"
+                    self.teleport_timer = PHASE_DURATION
+                    
+            elif self.teleport_phase == "in_emerge":
+                # Eases opacity from 0.3 to 0.8, squash Y from 1.0 to 0.9, stretch X from 1.0 to 1.1
+                self.current_opacity = 0.3 + eased * (0.8 - 0.3)
+                self.squash_stretch_y = 1.0 + eased * (0.9 - 1.0)
+                self.squash_stretch_x = 1.0 + eased * (1.1 - 1.0)
+                
+                if self.teleport_timer <= 0.0:
+                    self.teleport_phase = "in_stretch"
+                    self.teleport_timer = PHASE_DURATION
+                    
+            elif self.teleport_phase == "in_stretch":
+                # Eases opacity from 0.8 to 1.0, stretch Y from 0.9 to 1.3, squash X from 1.1 to 0.8
+                self.current_opacity = 0.8 + eased * (1.0 - 0.8)
+                self.squash_stretch_y = 0.9 + eased * (1.3 - 0.9)
+                self.squash_stretch_x = 1.1 + eased * (0.8 - 1.1)
+                
+                if self.teleport_timer <= 0.0:
+                    self.teleport_phase = "in_done"
+                    self.teleport_timer = PHASE_DURATION
+                    
+            elif self.teleport_phase == "in_done":
+                # Eases Y stretch from 1.3 to 1.0, X squash from 0.8 to 1.0
+                self.current_opacity = 1.0
+                self.squash_stretch_y = 1.3 + eased * (1.0 - 1.3)
+                self.squash_stretch_x = 0.8 + eased * (1.0 - 0.8)
+                
+                if self.teleport_timer <= 0.0:
                     self.state = "floating"
-                    self.state_timer = random.randint(200, 400)
+                    self.state_timer = random.randint(150, 300)
                     self.drift_anchor = self.pos()
                     
         # D. PEEKING STATE
         elif self.state == "peeking":
-            self.bob_index += self.bob_speed
+            self.bob_index += self.bob_speed * dt
             
             if self.peek_phase == "emerging":
                 self.anim_manager.set_animation("mouse")
                 # Slide onto screen edge slowly
-                arrived = self.move_towards_global_pos(self.peek_target_pos, speed=1.8)
-                self.peek_timer -= 1
+                arrived = self.move_towards_global_pos(self.peek_target_pos, speed=100.0, dt=dt)
+                self.peek_timer -= dt * 60
                 if arrived or self.peek_timer <= 0:
                     self.peek_phase = "smiling"
                     self.peek_timer = 80  # Smile for ~1.3 seconds
-                    self.anim_manager.set_animation("move")  # Smiling look
+                    self.anim_manager.set_animation("move")
                     if self.data["sounds_enabled"]:
                         threading.Thread(target=play_retro_chuckle, daemon=True).start()
             elif self.peek_phase == "smiling":
                 self.anim_manager.set_animation("mischief")
-                # Apply mischievous shake offsets
                 self.sprite_offset_x = random.randint(-2, 2)
                 self.sprite_offset_y = random.randint(-2, 2)
-                self.peek_timer -= 1
+                self.peek_timer -= dt * 60
                 if self.peek_timer <= 0:
                     self.peek_phase = "retreating"
                     self.peek_timer = 60
             elif self.peek_phase == "retreating":
                 self.anim_manager.set_animation("mouse")
                 # Slide back off screen into darkness
-                arrived = self.move_towards_global_pos(self.peek_start_pos, speed=2.2)
-                self.peek_timer -= 1
+                arrived = self.move_towards_global_pos(self.peek_start_pos, speed=120.0, dt=dt)
+                self.peek_timer -= dt * 60
                 if arrived or self.peek_timer <= 0:
-                    # Move to screen center and end peeking
                     self.state = "floating"
                     self.state_timer = random.randint(150, 350)
                     cx = screen_rect.left() + (screen_rect.width() - self.width()) // 2
@@ -862,22 +990,17 @@ class GhostPet(QWidget):
                 self.hide_rect = rect
                 self.setup_hiding_coordinates()
                 
-                # Check if mouse is hovering over the visible portion of the ghost
                 lx = self.mapFromGlobal(QCursor.pos()).x()
                 ly = self.mapFromGlobal(QCursor.pos()).y()
-                # If mouse touches the active bounding mask, startle it!
                 if self.mask().contains(QPoint(lx, ly)):
                     self.state = "laughing"
-                    self.state_timer = 40
-                    # Restore Window top z-order
+                    self.state_timer = 50
                     self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
                     self.show()
-                    # Trigger teleport target
                     self.target_pos = QPoint(
                         random.randint(screen_rect.left() + 50, screen_rect.right() - self.width() - 50),
                         random.randint(screen_rect.top() + 50, screen_rect.bottom() - self.height() - 50)
                     )
-                    self.state_timer = 50
                     if self.data["sounds_enabled"]:
                         threading.Thread(target=play_retro_chuckle, daemon=True).start()
             else:
@@ -889,22 +1012,21 @@ class GhostPet(QWidget):
         # F. LAUGHING STATE
         elif self.state == "laughing":
             self.anim_manager.set_animation("mischief")
-            # Apply chaotic shake offset
             self.sprite_offset_x = random.randint(-4, 4)
             self.sprite_offset_y = random.randint(-4, 4)
             
-            # Emit red eye flares/sparkles if Gengar/red eyes
             if self.data["form"] in ["gengar", "mega_gengar", "gigantamax_gengar", "haunter"]:
                 cx = self.width() / 2.0
                 cy = self.height() / 2.0
-                # Spawn tiny spark particles from center/eyes
                 self.particles.add_smoke(cx, cy, count=1, color=QColor(224, 57, 57), speed_scale=1.5)
                 
-            self.state_timer -= 1
+            self.state_timer -= dt * 60
             if self.state_timer <= 0:
-                # Laugh ends, teleport away to look innocent
                 self.state = "teleporting"
-                self.teleport_phase = "fade_out"
+                self.teleport_phase = "out_squash"
+                self.teleport_timer = 0.15
+                self.squash_stretch_x = 1.15
+                self.squash_stretch_y = 0.85
                 self.teleport_target = QPoint(
                     random.randint(screen_rect.left() + 50, screen_rect.right() - self.width() - 50),
                     random.randint(screen_rect.top() + 50, screen_rect.bottom() - self.height() - 50)
@@ -919,11 +1041,10 @@ class GhostPet(QWidget):
             self.sprite_offset_x = math.sin(self.bob_index * 2.0) * 6.0
             self.sprite_offset_y = math.cos(self.bob_index * 2.0) * 6.0
             
-            # Shadow trails/afterimages left behind
             if random.random() < 0.4:
                 self.spawn_shadow_trail()
                 
-            self.state_timer -= 1
+            self.state_timer -= dt * 60
             if self.state_timer <= 0:
                 self.spin_angle = 0.0
                 self.state = "floating"
@@ -943,9 +1064,7 @@ class GhostPet(QWidget):
         self.peek_timer = 60  # 1 second to emerge
         
         if self.peek_edge == "left":
-            # Start off-screen
             self.peek_start_pos = QPoint(screen_rect.left() - w + 20, cy)
-            # Emerge slightly (expose most of the sprite)
             self.peek_target_pos = QPoint(screen_rect.left() - w + sprite_w * 0.7 + 60, cy)
             self.anim_manager.facing_right = True
         elif self.peek_edge == "right":
@@ -980,38 +1099,50 @@ class GhostPet(QWidget):
         self.move(int(hx), int(hy))
 
     def move_towards_global_pos(self, target_point, speed, dt=1.0 / 60.0):
-        """Smooth delta-time movement toward global coordinates. Returns True if arrived."""
+        """Ease-in/ease-out S-curve S-movement (no spinning, no angular drift)."""
         curr_x, curr_y = float(self.x()), float(self.y())
         tx, ty = float(target_point.x()), float(target_point.y())
-
         dx = tx - curr_x
         dy = ty - curr_y
         dist = math.hypot(dx, dy)
-        step = speed * dt
 
         if dist < 2.0:
-            self.move_velocity = QPointF(0.0, 0.0)
             self.move(int(tx), int(ty))
+            self.move_state = "idle"
             return True
 
-        desired_vx = (dx / dist) * speed
-        desired_vy = (dy / dist) * speed
-        smooth = min(1.0, MOVE_SMOOTHING * dt)
-        self.move_velocity = QPointF(
-            self.move_velocity.x() + (desired_vx - self.move_velocity.x()) * smooth,
-            self.move_velocity.y() + (desired_vy - self.move_velocity.y()) * smooth,
-        )
+        # Target change or start of movement
+        target_changed = (self.move_target_pos.x() != target_point.x() or 
+                          self.move_target_pos.y() != target_point.y())
+        
+        if target_changed or self.move_state == "idle":
+            self.move_target_pos = target_point
+            self.move_start_pos = QPoint(int(curr_x), int(curr_y))
+            self.move_time = 0.0
+            self.move_total_dist = dist
+            self.move_duration = max(0.2, dist / speed)  # Minimum 200ms duration
+            if dist > 0.0:
+                self.move_dir = QPointF(dx / dist, dy / dist)
+            else:
+                self.move_dir = QPointF(0.0, 0.0)
+            self.move_state = "dashing"
 
-        vx = self.move_velocity.x() * dt
-        vy = self.move_velocity.y() * dt
-
-        if math.hypot(vx, vy) > dist:
-            self.move(int(tx), int(ty))
-            self.move_velocity = QPointF(0.0, 0.0)
+        self.move_time += dt
+        t = min(1.0, self.move_time / self.move_duration)
+        
+        # Cubic S-curve ease-in/ease-out S-curve interpolation
+        smooth_t = t * t * (3.0 - 2.0 * t)
+        
+        nx = self.move_start_pos.x() + (self.move_target_pos.x() - self.move_start_pos.x()) * smooth_t
+        ny = self.move_start_pos.y() + (self.move_target_pos.y() - self.move_start_pos.y()) * smooth_t
+        self.move(int(nx), int(ny))
+        
+        self.anim_manager.facing_right = self.move_dir.x() >= 0
+        
+        if t >= 1.0:
+            self.move_state = "idle"
             return True
-
-        self.move(int(curr_x + vx), int(curr_y + vy))
-        self.anim_manager.facing_right = self.move_velocity.x() >= 0
+            
         return False
 
     def change_form(self, form_code):
@@ -1030,6 +1161,15 @@ class GhostPet(QWidget):
         self.update_tray_icon()
         self.save_settings()
         self.update_mask()
+        
+        # Update chat dialog if active
+        if hasattr(self, "chat_dialog") and self.chat_dialog:
+            self.chat_dialog.update_title()
+            self.chat_dialog.refresh_chat_log()
+            
+        # Update context menu texts
+        if hasattr(self, "context_menu") and self.context_menu:
+            self.context_menu.update_action_checks()
         
     def change_behavior_mode(self, mode_code):
         self.data["behavior_mode"] = mode_code
@@ -1059,6 +1199,9 @@ class GhostPet(QWidget):
         else:
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             
+    def ease_in_out_quad(self, t):
+        return 2 * t * t if t < 0.5 else 1 - (-2 * t + 2) ** 2 / 2
+
     def _distance_to_cursor(self, cursor_pos):
         if cursor_pos is None:
             return 10000.0
@@ -1137,6 +1280,9 @@ class GhostPet(QWidget):
     def update_mask(self):
         """Updates QRegion bounding mask to ensure click transparency outside sprite and emotion bubble."""
         frame_pixmap = self.anim_manager.get_current_frame(self.get_render_scale())
+        if frame_pixmap.isNull():
+            return
+            
         sprite_w = frame_pixmap.width()
         sprite_h = frame_pixmap.height()
         
@@ -1144,8 +1290,14 @@ class GhostPet(QWidget):
         lx = (self.width() - sprite_w) / 2.0 + self.sprite_offset_x
         ly = (self.height() - sprite_h) / 2.0 + self.sprite_offset_y
         
-        sprite_rect = QRect(int(lx), int(ly), sprite_w, sprite_h)
-        region = QRegion(sprite_rect)
+        # Get the non-transparent pixels mask region
+        mask = frame_pixmap.mask()
+        if not mask.isNull():
+            region = QRegion(mask)
+        else:
+            region = QRegion(0, 0, sprite_w, sprite_h)
+            
+        region.translate(int(lx), int(ly))
         
         # Add the label box region if visible
         if self.label_opacity > 0.05:
@@ -1178,21 +1330,39 @@ class GhostPet(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        # Disable anti-aliasing for pixel-perfect rendering
+        # Disable anti-aliasing and smooth pixmap transform for crisp pixel art scaling/rotation
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         
         # 1. Draw active particles and shadow trails
         self.particles.draw(painter)
         
         # 2. Draw active Ghost Sprite
-        if self.blink_active:
+        if self.state == "teleporting":
+            phase_frames = {
+                "out_squash": 0,
+                "out_shadow": 1,
+                "out_fade": 2,
+                "out_invisible": 3,
+                "in_smoke": 3,
+                "in_emerge": 3,
+                "in_stretch": 4,
+                "in_done": 5
+            }
+            frame_idx = phase_frames.get(self.teleport_phase, 0)
             sprite = self.anim_manager.get_current_frame(
-                scale=self.get_render_scale(),
+                scale=1.0,
+                override_anim="teleport",
+                override_frame_idx=frame_idx
+            )
+        elif self.blink_active:
+            sprite = self.anim_manager.get_current_frame(
+                scale=1.0,
                 override_anim="sleep",
                 override_frame_idx=0
             )
         else:
-            sprite = self.anim_manager.get_current_frame(self.get_render_scale())
+            sprite = self.anim_manager.get_current_frame(scale=1.0)
             
         sprite_w = sprite.width()
         sprite_h = sprite.height()
@@ -1200,6 +1370,8 @@ class GhostPet(QWidget):
         # Draw sprite with lower opacity if hiding
         if self.state == "hiding":
             painter.setOpacity(0.55)
+        else:
+            painter.setOpacity(self.current_opacity)
             
         # Draw function that draws sprite and red eye glow overlay
         def draw_sprite_and_glow(p_painter, rx, ry):
@@ -1228,26 +1400,32 @@ class GhostPet(QWidget):
                 p_painter.drawEllipse(eye_left_x, eye_y, eye_size, eye_size)
                 p_painter.drawEllipse(eye_right_x, eye_y, eye_size, eye_size)
         
-        # 3. Determine rotation state and draw
-        lx = (self.width() - sprite_w) / 2.0 + self.sprite_offset_x
-        ly = (self.height() - sprite_h) / 2.0 + self.sprite_offset_y
+        # 3. Determine rotation/scale state and draw using painter transforms
+        painter.save()
+        # Translate to the center of the widget buffer
+        painter.translate(self.width() / 2.0, self.height() / 2.0)
         
+        # Apply rotation ONLY during the spinning state
         if self.state == "spinning":
-            painter.save()
-            painter.translate(self.width() / 2.0, self.height() / 2.0)
             painter.rotate(self.spin_angle)
-            draw_sprite_and_glow(painter, -sprite_w / 2.0 + self.sprite_offset_x, -sprite_h / 2.0 + self.sprite_offset_y)
-            painter.restore()
-        elif abs(self.curiosity_angle) > 0.01:
-            painter.save()
-            painter.translate(self.width() / 2.0, self.height() / 2.0)
-            painter.rotate(self.curiosity_angle)
-            draw_sprite_and_glow(painter, -sprite_w / 2.0 + self.sprite_offset_x, -sprite_h / 2.0 + self.sprite_offset_y)
-            painter.restore()
-        else:
-            draw_sprite_and_glow(painter, lx, ly)
-
-        # 4. Draw the custom floating text box
+            
+        # Apply stretch and squash scaling (including base form size scale and teleport squashing)
+        sx = self.get_render_scale() * self.squash_stretch_x
+        sy = self.get_render_scale() * self.squash_stretch_y
+        
+        painter.scale(sx, sy)
+        
+        # Calculate offsets relative to the transformed painter
+        rx = -sprite_w / 2.0 + self.sprite_offset_x / sx
+        ry = -sprite_h / 2.0 + self.sprite_offset_y / sy
+        
+        draw_sprite_and_glow(painter, rx, ry)
+        painter.restore()
+        
+        # Reset painter opacity for UI drawing
+        painter.setOpacity(1.0)
+        
+        # 4. Draw the custom floating text box (using unscaled top limit for stable UI position)
         if self.label_opacity > 0.05:
             painter.save()
             font = QFont("Courier New", 9, QFont.Weight.Bold)
@@ -1257,7 +1435,10 @@ class GhostPet(QWidget):
             text_h = fm.height()
             bubble_w = text_w + 14
             bubble_h = text_h + 8
+            
+            # Position text bubble stably above the character's bounding area
             bx = int((self.width() - bubble_w) / 2.0)
+            ly = (self.height() - sprite_h * self.get_render_scale() * self.squash_stretch_y) / 2.0 + self.sprite_offset_y
             by = int(ly - bubble_h - 6)
             
             # Semi-transparent background
@@ -1269,7 +1450,6 @@ class GhostPet(QWidget):
             painter.setPen(border_color)
             
             # Draw double border for pixel art style
-            # Main border rect
             painter.drawRect(bx, by, bubble_w, bubble_h)
             
             # Inside padding rect border (dark purple)
@@ -1278,10 +1458,11 @@ class GhostPet(QWidget):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(bx + 2, by + 2, bubble_w - 4, bubble_h - 4)
             
-            # Draw text
+            # Draw text centered perfectly within the bubble_rect bounds to ensure zero clipping
+            bubble_rect = QRect(bx, by, bubble_w, bubble_h)
             text_color = QColor(244, 244, 244, int(255 * self.label_opacity))
             painter.setPen(text_color)
-            painter.drawText(bx + 7, by + text_h + 1, self.displayed_emotion)
+            painter.drawText(bubble_rect, Qt.AlignmentFlag.AlignCenter, self.displayed_emotion)
             painter.restore()
 
     # Widget Mouse Event Overrides (Dragging / Clicking)
@@ -1328,9 +1509,35 @@ class GhostPet(QWidget):
             self.save_settings()
             event.accept()
 
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.open_chat_dialog()
+            event.accept()
+
+    def open_chat_dialog(self):
+        if not hasattr(self, "chat_dialog") or self.chat_dialog is None:
+            from chat import ChatDialog
+            self.chat_dialog = ChatDialog(self.data, self)
+            
+        self.chat_dialog.update_title()
+        self.chat_dialog.refresh_chat_log()
+        
+        # Center chat window relative to pet, or just show it nearby
+        pet_geom = self.frameGeometry()
+        self.chat_dialog.move(pet_geom.left() - 410 if pet_geom.left() > 410 else pet_geom.right() + 10, pet_geom.top())
+        
+        self.chat_dialog.show()
+        self.chat_dialog.raise_()
+        self.chat_dialog.activateWindow()
+
     def exit_app(self):
         # Save state before shut down
         self.save_settings()
+        if hasattr(self, "chat_dialog") and self.chat_dialog:
+            try:
+                self.chat_dialog.close()
+            except Exception:
+                pass
         self.tray_icon.hide()
         self.close()
         from PyQt6.QtWidgets import QApplication

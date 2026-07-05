@@ -14,7 +14,9 @@ DEFAULT_STATE = {
     "scale_factor": 0.15,
     "always_on_top": True,
     "pos_x": None,
-    "pos_y": None
+    "pos_y": None,
+    "sakana_api_key": "",
+    "sakana_model": "fugu"
 }
 
 def load_save():

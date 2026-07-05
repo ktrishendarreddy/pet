@@ -462,12 +462,8 @@
   },
   {
     "form": "haunter",
-    "total_issues": 4,
-    "repairs_applied": [
-      "Split k:\\pet\\ghost_pet\\assets\\haunter\\move.png -> drift/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\haunter\\idle.png -> idle/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\haunter\\sleep.png -> sleep/ (2 frames)"
-    ],
+    "total_issues": 6,
+    "repairs_applied": [],
     "animations": [
       {
         "animation_name": "idle",
@@ -544,10 +540,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\haunter\\teleport"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\haunter\\teleport"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\haunter\\teleport with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\haunter\\teleport with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -560,10 +556,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\haunter\\mischief"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\haunter\\mischief"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\haunter\\mischief with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\haunter\\mischief with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -576,10 +572,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\haunter\\mouse"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\haunter\\mouse"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\haunter\\mouse with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\haunter\\mouse with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -615,10 +611,42 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\haunter\\chaotic"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\haunter\\chaotic"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\haunter\\chaotic with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\haunter\\chaotic with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "blank",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\haunter\\blank"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\haunter\\blank with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "sad",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\haunter\\sad"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\haunter\\sad with frame1.png+"
         ],
         "repairs_applied": []
       }
@@ -626,12 +654,8 @@
   },
   {
     "form": "gengar",
-    "total_issues": 4,
-    "repairs_applied": [
-      "Split k:\\pet\\ghost_pet\\assets\\gengar\\move.png -> drift/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\gengar\\idle.png -> idle/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\gengar\\sleep.png -> sleep/ (2 frames)"
-    ],
+    "total_issues": 6,
+    "repairs_applied": [],
     "animations": [
       {
         "animation_name": "idle",
@@ -708,10 +732,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gengar\\teleport"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gengar\\teleport"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gengar\\teleport with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gengar\\teleport with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -724,10 +748,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gengar\\mischief"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gengar\\mischief"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gengar\\mischief with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gengar\\mischief with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -740,10 +764,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gengar\\mouse"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gengar\\mouse"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gengar\\mouse with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gengar\\mouse with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -779,10 +803,42 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gengar\\chaotic"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gengar\\chaotic"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gengar\\chaotic with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gengar\\chaotic with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "blank",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gengar\\blank"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\gengar\\blank with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "sad",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gengar\\sad"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\gengar\\sad with frame1.png+"
         ],
         "repairs_applied": []
       }
@@ -790,12 +846,8 @@
   },
   {
     "form": "mega_gengar",
-    "total_issues": 4,
-    "repairs_applied": [
-      "Split k:\\pet\\ghost_pet\\assets\\mega_gengar\\move.png -> drift/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\mega_gengar\\idle.png -> idle/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\mega_gengar\\sleep.png -> sleep/ (2 frames)"
-    ],
+    "total_issues": 6,
+    "repairs_applied": [],
     "animations": [
       {
         "animation_name": "idle",
@@ -872,10 +924,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\mega_gengar\\teleport"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\mega_gengar\\teleport"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\mega_gengar\\teleport with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\mega_gengar\\teleport with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -888,10 +940,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\mega_gengar\\mischief"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\mega_gengar\\mischief"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\mega_gengar\\mischief with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\mega_gengar\\mischief with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -904,10 +956,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\mega_gengar\\mouse"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\mega_gengar\\mouse"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\mega_gengar\\mouse with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\mega_gengar\\mouse with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -943,10 +995,42 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\mega_gengar\\chaotic"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\mega_gengar\\chaotic"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\mega_gengar\\chaotic with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\mega_gengar\\chaotic with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "blank",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\mega_gengar\\blank"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\mega_gengar\\blank with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "sad",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\mega_gengar\\sad"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\mega_gengar\\sad with frame1.png+"
         ],
         "repairs_applied": []
       }
@@ -954,12 +1038,8 @@
   },
   {
     "form": "gigantamax_gengar",
-    "total_issues": 4,
-    "repairs_applied": [
-      "Split k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\move.png -> drift/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\idle.png -> idle/ (4 frames)",
-      "Split k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\sleep.png -> sleep/ (2 frames)"
-    ],
+    "total_issues": 6,
+    "repairs_applied": [],
     "animations": [
       {
         "animation_name": "idle",
@@ -1036,10 +1116,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\teleport"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\teleport"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\teleport with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\teleport with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -1052,10 +1132,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mischief"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mischief"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mischief with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mischief with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -1068,10 +1148,10 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mouse"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mouse"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mouse with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\mouse with frame1.png+"
         ],
         "repairs_applied": []
       },
@@ -1107,10 +1187,42 @@
         "offset_problems": [],
         "fps_stability": "stable",
         "issues": [
-          "Missing animation directory: k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\chaotic"
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\chaotic"
         ],
         "recommended_fixes": [
-          "Create k:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\chaotic with frame1.png+"
+          "Create K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\chaotic with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "blank",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\blank"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\blank with frame1.png+"
+        ],
+        "repairs_applied": []
+      },
+      {
+        "animation_name": "sad",
+        "total_frames": 0,
+        "missing_frames": [],
+        "duplicate_frames": [],
+        "frame_dimensions": [],
+        "offset_problems": [],
+        "fps_stability": "stable",
+        "issues": [
+          "Missing animation directory: K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\sad"
+        ],
+        "recommended_fixes": [
+          "Create K:\\pet\\ghost_pet\\assets\\gigantamax_gengar\\sad with frame1.png+"
         ],
         "repairs_applied": []
       }

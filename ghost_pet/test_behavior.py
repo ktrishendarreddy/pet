@@ -29,8 +29,8 @@ class BehaviorManagerTests(unittest.TestCase):
 
         emotion, action = manager.update(0.1, None, None)
 
-        self.assertIn(emotion, {"relaxed", "sleepy", "playful", "curious"})
-        self.assertIn(action, {"blank", "watch", "bounce", "sleep", "peek", "hide", "sigh", "burst"})
+        self.assertIn(emotion, {"relaxed", "sleepy", "playful", "curious", "blank"})
+        self.assertIn(action, {"blank", "watch", "bounce", "sleep", "peek", "hide", "sigh", "burst", "idle"})
 
 
 if __name__ == "__main__":

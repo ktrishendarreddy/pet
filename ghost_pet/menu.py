@@ -150,6 +150,14 @@ class GhostMenu(QMenu):
         
         self.addSeparator()
         
+        # 7.5 AI Converse
+        pet_name = self.data["form"].replace("_", " ").title()
+        self.chat_action = QAction(f"Converse with {pet_name}", self)
+        self.chat_action.triggered.connect(self.on_chat_triggered)
+        self.addAction(self.chat_action)
+        
+        self.addSeparator()
+        
         # 8. Exit App
         exit_action = QAction("Exit Ghost Pet", self)
         exit_action.triggered.connect(self.ghost.exit_app)
@@ -232,4 +240,11 @@ class GhostMenu(QMenu):
             scale_val = action.data()
             if abs(self.data["scale_factor"] - scale_val) < 0.01:
                 action.setChecked(True)
+
+        if hasattr(self, "chat_action"):
+            pet_name = self.data["form"].replace("_", " ").title()
+            self.chat_action.setText(f"Converse with {pet_name}")
+
+    def on_chat_triggered(self):
+        self.ghost.open_chat_dialog()
 

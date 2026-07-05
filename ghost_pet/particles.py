@@ -40,7 +40,7 @@ class ParticleEngine:
     def add_teleport_burst(self, cx, cy, radius=30):
         """Spawns an expanding ring of smoke particles for teleportation transitions."""
         for i in range(24):
-            angle = (i / 24.0) * 2 * math.pi
+            angle = (i / 24.0) * 2 * math.pi + random.uniform(-0.15, 0.15)
             speed = random.uniform(2.0, 4.0)
             vx = math.cos(angle) * speed
             vy = math.sin(angle) * speed
@@ -55,9 +55,9 @@ class ParticleEngine:
                 QColor(81, 46, 120)     # Dark purple
             ])
             
-            # Spawn in a ring shape
-            spawn_x = cx + math.cos(angle) * 5.0
-            spawn_y = cy + math.sin(angle) * 5.0
+            # Spawn in a ring shape with random offset
+            spawn_x = cx + math.cos(angle) * 5.0 + random.uniform(-10.0, 10.0)
+            spawn_y = cy + math.sin(angle) * 5.0 + random.uniform(-10.0, 10.0)
             
             self.smoke_particles.append({
                 "x": spawn_x,
